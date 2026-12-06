@@ -53,6 +53,52 @@ app.get('/api/v1/question-sets', (req, res) => {
   const data = filtered.slice(start, start + limit);
   res.json({ data, meta: { page, limit, total, totalPages } });
 });
+app.post('/api/v1/question-sets', (req, res) => {
+  const { title, questions = [] } = req.body || {};
+  if (!title || typeof title !== 'string' || !title.trim()) {
+    return err(res, 400, 'VALIDATION_ERROR', 'title is required');
+  }
+  if (!Array.isArray(questions)) {
+    return err(res, 400, 'VALIDATION_ERROR', 'questions must be an array');
+  }
+  if (questions.length > 50) {
+    return err(res, 400, 'VALIDATION_ERROR', 'questions max 50 per set');
+  }
+  // Validate lahat muna bago mag-save (parang transaction)
+  const cleanQuestions = [];
+  for (let i = 0; i < questions.length; i++) {
+    const q = questions[i] || {};
+    const text = q.text || q.question;
+    if (!text || typeof text !== 'string' || !text.trim()) {
+      return err(res, 400, 'VALIDATION_ERROR', `questions[${i}].text is required`);
+    }
+    if (!Array.isArray(q.options) || q.options.length < 2) {
+      return err(res, 400, 'VALIDATION_ERROR', `questions[${i}].options must have at least 2 options`);
+    }
+    const correctIndex = q.correctIndex ?? q.correctOptionIndex ?? q.answerIndex;
+    if (typeof correctIndex !== 'number' || correctIndex < 0 || correctIndex >= q.options.length) {
+      return err(res, 400, 'VALIDATION_ERROR', `questions[${i}].correctIndex is invalid`);
+    }
+    cleanQuestions.push({
+      id: `q${i + 1}`,
+      text: text.trim(),
+      options: q.options,
+      correctIndex,
+      points: typeof q.points === 'number' ? q.points : 10,
+    });
+  }
+  const now = new Date().toISOString();
+  const qs = {
+    id: String(nextQsId++),
+    title: title.trim(),
+    questions: cleanQuestions,
+    createdAt: now,
+    updatedAt: now,
+  };
+  questionSets.push(qs);
+  res.status(201).json(qs);
+});
+
 app.get('/api/v1/question-sets/:id', (req, res) => {
   const qs = questionSets.find(x => x.id === req.params.id);
   if (!qs) return err(res, 404, 'NOT_FOUND', 'Question set not found');
