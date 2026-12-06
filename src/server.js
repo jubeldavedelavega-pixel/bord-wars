@@ -31,7 +31,27 @@ app.get('/results', (req, res) => {
   res.json({ results: [], since: req.query.since || null, count: 0 });
 });// --- QUESTION SETS ---
 app.get('/api/v1/question-sets', (req, res) => {
-  res.json({ questionSets, count: questionSets.length });
+  let { page = '1', limit = '10', sort = 'createdAt', order = 'desc', q = '' } = req.query;
+  page = Math.max(1, parseInt(page) || 1);
+  limit = Math.min(50, Math.max(1, parseInt(limit) || 10));
+  const allowedSort = ['title', 'createdAt', 'updatedAt'];
+  if (!allowedSort.includes(sort)) sort = 'createdAt';
+  order = order === 'asc' ? 'asc' : 'desc';
+  let filtered = [...questionSets];
+  if (q) {
+    const needle = String(q).toLowerCase();
+    filtered = filtered.filter(x => String(x.title || '').toLowerCase().includes(needle));
+  }
+  filtered.sort((a, b) => {
+    const av = a[sort] ?? ''; const bv = b[sort] ?? '';
+    const cmp = String(av).localeCompare(String(bv));
+    return order === 'asc' ? cmp : -cmp;
+  });
+  const total = filtered.length;
+  const totalPages = Math.max(1, Math.ceil(total / limit));
+  const start = (page - 1) * limit;
+  const data = filtered.slice(start, start + limit);
+  res.json({ data, meta: { page, limit, total, totalPages } });
 });
 app.get('/api/v1/question-sets/:id', (req, res) => {
   const qs = questionSets.find(x => x.id === req.params.id);
@@ -69,3 +89,16 @@ app.get('/api/v1/question-sets/:id', (req, res) => {
   if (correct) s.score += 10;
   res.json({ correct, score: s.score });
 });app.listen(3000, () => console.log('Server running on 3000'));
+// WEEK 12: Leaderboard - top 10 scores across all sessions
+app.get('/api/v1/leaderboard', (req, res) => {
+  const sorted = [...sessions].sort((a, b) => b.score - a.score).slice(0, 10);
+  res.json({
+    leaderboard: sorted.map((s, index) => ({
+      rank: index + 1,
+      playerName: s.playerName,
+      score: s.score,
+      sessionId: s.id,
+      questionSetId: s.questionSetId
+    }))
+  });
+});
