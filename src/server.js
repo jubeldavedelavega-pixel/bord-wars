@@ -30,6 +30,16 @@ app.get('/results', (req, res) => {
   if (key !== 'demo-hub-key-change-me') return err(res, 401, 'UNAUTHORIZED', 'Invalid hub key');
   res.json({ results: [], since: req.query.since || null, count: 0 });
 });// --- QUESTION SETS ---
+function toPublicQs(qs) {
+  return {
+    ...qs,
+    questions: (qs.questions || []).map(q => {
+      const { correctIndex, answer, ...rest } = q;
+      return rest;
+    })
+  };
+}
+
 app.get('/api/v1/question-sets', (req, res) => {
   let { page = '1', limit = '10', sort = 'createdAt', order = 'desc', q = '' } = req.query;
   page = Math.max(1, parseInt(page) || 1);
@@ -50,7 +60,7 @@ app.get('/api/v1/question-sets', (req, res) => {
   const total = filtered.length;
   const totalPages = Math.max(1, Math.ceil(total / limit));
   const start = (page - 1) * limit;
-  const data = filtered.slice(start, start + limit);
+  const data = filtered.slice(start, start + limit).map(toPublicQs);
   res.json({ data, meta: { page, limit, total, totalPages } });
 });
 app.post('/api/v1/question-sets', (req, res) => {
@@ -102,7 +112,7 @@ app.post('/api/v1/question-sets', (req, res) => {
 app.get('/api/v1/question-sets/:id', (req, res) => {
   const qs = questionSets.find(x => x.id === req.params.id);
   if (!qs) return err(res, 404, 'NOT_FOUND', 'Question set not found');
-  res.json(qs);
+  res.json(toPublicQs(qs));
 });app.patch('/api/v1/question-sets/:id', (req, res) => {
   const qs = questionSets.find(x => x.id === req.params.id);
   if (!qs) return err(res, 404, 'NOT_FOUND', 'Question set not found');
